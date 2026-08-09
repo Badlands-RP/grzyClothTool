@@ -487,7 +487,8 @@ namespace grzyClothTool.Views
             if (e.AddedItems.Count > 0)
             {
                 var addon = e.AddedItems[0] as Addon;
-                int index = int.Parse(addon.Name.ToString().Split(' ')[1]) - 1;
+                int index = MainWindow.AddonManager.Addons.IndexOf(addon);
+                if (index < 0) return;
 
                 // as we are modyfing the collection, we need to use try-catch
                 try
@@ -554,7 +555,10 @@ namespace grzyClothTool.Views
 
             foreach (GDrawable drawable in args.AddedItems)
             {
-                Addon.SelectedDrawables.Add(drawable);
+                if (!Addon.SelectedDrawables.Contains(drawable))
+                {
+                    Addon.SelectedDrawables.Add(drawable);
+                }
                 drawable.IsNew = false;
             }
 
