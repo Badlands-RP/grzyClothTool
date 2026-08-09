@@ -37,9 +37,25 @@ namespace grzyClothTool
         public IEnumerable<Lazy<IPlugin, IPluginMetadata>> plugins;
 
         public static IPatreonPlugin patreonAuthPlugin = null;
+        public static IReadOnlyList<string> RequestedPreviewPaths { get; private set; } = [];
+        public static string RequestedPreviewGender { get; private set; } = "male";
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            var previewPaths = new List<string>();
+            for (int i = 0; i < e.Args.Length; i++)
+            {
+                if (e.Args[i].Equals("--preview", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+                {
+                    previewPaths.Add(e.Args[++i]);
+                }
+                else if (e.Args[i].Equals("--gender", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+                {
+                    RequestedPreviewGender = e.Args[++i];
+                }
+            }
+            RequestedPreviewPaths = previewPaths;
+
             ResetSplashCreated = new ManualResetEvent(false);
 
             // Create a new thread for the splash screen to run on

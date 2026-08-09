@@ -8,7 +8,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.IO.Pipes;
 using System.Linq;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -29,6 +32,8 @@ namespace grzyClothTool
         public static MainWindow Instance => _instance;
         private static NavigationHelper _navigationHelper;
         public static NavigationHelper NavigationHelper => _navigationHelper;
+        private const string BlrpPreviewAddonName = "BLRP Outfit Preview";
+        private readonly CancellationTokenSource _blrpPreviewPipeCancellation = new();
 
         private static AddonManager _addonManager;
         public static AddonManager AddonManager => _addonManager;
@@ -115,7 +120,7 @@ namespace grzyClothTool
             }
         }
 
-        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             PreviewAnchorable.Hide();
             
@@ -123,6 +128,135 @@ namespace grzyClothTool
             App.ChangeTheme(isDarkMode);
 
             CheckFirstRun();
+
+            StartBlrpPreviewPipe();
+            if (App.RequestedPreviewPaths.Count > 0)
+            {
+                await PreviewBlrpOutfitAsync(App.RequestedPreviewPaths, App.RequestedPreviewGender);
+            }
+        }
+
+        private void StartBlrpPreviewPipe()
+        {
+            _ = Task.Run(async () =>
+            {
+                string pipeName = $"BLRP-grzyClothTool-outfit-{Environment.ProcessId}";
+                while (!_blrpPreviewPipeCancellation.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var pipe = new NamedPipeServerStream(
+                            pipeName,
+                            PipeDirection.In,
+                            1,
+                            PipeTransmissionMode.Byte,
+                            PipeOptions.Asynchronous);
+                        await pipe.WaitForConnectionAsync(_blrpPreviewPipeCancellation.Token);
+                        using var reader = new BinaryReader(pipe, Encoding.UTF8, leaveOpen: true);
+                        string gender = reader.ReadString();
+                        int count = Math.Clamp(reader.ReadInt32(), 0, 20);
+                        var paths = new List<string>(count);
+                        for (int i = 0; i < count; i++)
+                        {
+                            paths.Add(reader.ReadString());
+                        }
+
+                        Task previewTask = await Dispatcher.InvokeAsync(() => PreviewBlrpOutfitAsync(paths, gender));
+                        await previewTask;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogHelper.Log($"BLRP outfit preview request failed: {ex.Message}", LogType.Warning);
+                    }
+                }
+            });
+        }
+
+        private async Task PreviewBlrpOutfitAsync(IReadOnlyList<string> requestedPaths, string gender)
+        {
+            string[] paths = requestedPaths
+                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(20)
+                .ToArray();
+            if (paths.Length == 0)
+            {
+                LogHelper.Log("BLRP outfit preview contained no readable YDD files.", LogType.Warning);
+                return;
+            }
+
+            var sex = gender.Equals("female", StringComparison.OrdinalIgnoreCase)
+                ? SexType.female
+                : SexType.male;
+            var resolvedTypes = await FileHelper.ResolveDrawableTypes(paths);
+            var previewAddon = new Addon(BlrpPreviewAddonName);
+            var typeCounts = new Dictionary<(bool IsProp, int Type), int>();
+            bool wasExternalProject = AddonManager.IsExternalProject;
+            AddonManager.IsExternalProject = true;
+            try
+            {
+                foreach (string path in paths)
+                {
+                    if (!resolvedTypes.TryGetValue(path, out var resolvedType))
+                    {
+                        LogHelper.Log($"Could not detect the clothing slot for '{Path.GetFileName(path)}'.", LogType.Warning);
+                        continue;
+                    }
+
+                    var key = (resolvedType.IsProp, resolvedType.DrawableType);
+                    int number = typeCounts.GetValueOrDefault(key);
+                    typeCounts[key] = number + 1;
+                    var drawable = await FileHelper.CreateDrawableAsync(
+                        path,
+                        sex,
+                        resolvedType.IsProp,
+                        resolvedType.DrawableType,
+                        number,
+                        useFolderCache: true);
+                    previewAddon.Drawables.Add(drawable);
+                    previewAddon.SelectedDrawables.Add(drawable);
+                }
+            }
+            finally
+            {
+                AddonManager.IsExternalProject = wasExternalProject;
+                FileHelper.ClearTextureSearchCache();
+            }
+
+            if (previewAddon.SelectedDrawables.Count == 0)
+            {
+                return;
+            }
+
+            var previousPreviewAddon = AddonManager.Addons.FirstOrDefault(addon => addon.Name == BlrpPreviewAddonName);
+            if (previousPreviewAddon != null)
+            {
+                AddonManager.Addons.Remove(previousPreviewAddon);
+            }
+            AddonManager.Addons.Add(previewAddon);
+            AddonManager.SelectedAddon = previewAddon;
+            previewAddon.SelectedDrawable = previewAddon.SelectedDrawables.Count == 1
+                ? previewAddon.SelectedDrawables[0]
+                : null;
+            previewAddon.SelectedTexture = previewAddon.SelectedDrawable?.Textures.FirstOrDefault();
+
+            NavigationHelper.Navigate("Project");
+            Show();
+            WindowState = WindowState.Normal;
+            Activate();
+            Topmost = true;
+            Topmost = false;
+
+            PreviewAnchorable.Show();
+            PreviewHost?.InitializePreview();
+            CWHelper.SetPedModel(sex);
+            AddonManager.IsPreviewEnabled = true;
+            CWHelper.SendDrawableUpdateToPreview(new RoutedEventArgs());
+            LogHelper.Log($"Previewing {previewAddon.SelectedDrawables.Count} BLRP outfit item(s).", LogType.Info);
         }
 
         private void OnAutoSaveProgress(double percentage)
@@ -618,6 +752,7 @@ namespace grzyClothTool
         // if main window is closed, close CW window too
         private void Window_Closed(object sender, System.EventArgs e)
         {
+            _blrpPreviewPipeCancellation.Cancel();
             _ = TelemetryHelper.LogSession(false);
 
             PreviewHost?.ClosePreview();
