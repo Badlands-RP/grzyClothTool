@@ -43,6 +43,10 @@
             </MenuItem>
             <MenuItem Header="_Settings" Tag="Settings" Click="Navigation_Click" />
             <MenuItem Header="_View" Tag="View">
+                <MenuItem Header="_Classic (Durty-style)" IsCheckable="True"
+                          ToolTip="Compact clothing rows grouped by type, with the existing editor and 3D preview."
+                          IsChecked="{Binding ClassicClothView, Source={x:Static helpers:SettingsHelper.Instance}, Mode=TwoWay}" />
+                <Separator />
                 <MenuItem Header="_Logs" Tag="Logs" Click="LogsOpen_Click" />
                 <MenuItem Header="_Duplicate Inspector" Tag="DuplicateInspector" Click="DuplicateInspector_Click" />
             </MenuItem>

@@ -633,11 +633,21 @@ namespace grzyClothTool
             OpenFileDialog openFileDialog = new()
             {
                 Title = "Import project",
-                Filter = "grzyClothTool project (*.gctproject)|*.gctproject"
+                Filter = "Clothing projects (*.gctproject;*.dctproj)|*.gctproject;*.dctproj|Durty Cloth project (*.dctproj)|*.dctproj|grzyClothTool project (*.gctproject)|*.gctproject"
             };
 
             if (openFileDialog.ShowDialog() == true)
             {
+                if (Path.GetExtension(openFileDialog.FileName).Equals(".dctproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { return await DurtyImportHelper.ImportAsync(openFileDialog.FileName); }
+                    catch (Exception ex)
+                    {
+                        LogHelper.Log($"Durty import failed: {ex.Message}", Views.LogType.Error);
+                        Controls.CustomMessageBox.Show(ex.Message, "Durty import failed", Controls.CustomMessageBox.CustomMessageBoxButtons.OKOnly, Controls.CustomMessageBox.CustomMessageBoxIcon.Error);
+                        return false;
+                    }
+                }
                 ProgressHelper.Start($"Started importing {openFileDialog.SafeFileName}");
 
                 try

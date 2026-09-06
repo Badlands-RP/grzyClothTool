@@ -36,6 +36,7 @@ public class GTexture : INotifyPropertyChanged
     public string FullFilePath => FileHelper.ResolveFilePath(FilePath);
 
     private string _displayName = string.Empty;
+    private string _generatedDisplayName = string.Empty;
     public string DisplayName
     {
         get { return _displayName; }
@@ -161,7 +162,8 @@ public class GTexture : INotifyPropertyChanged
         TypeNumeric = typeNumeric;
         IsProp = isProp;
         HasSkin = hasSkin;
-        DisplayName = GetBuildName();
+        _generatedDisplayName = GetBuildName();
+        DisplayName = _generatedDisplayName;
 
         if (filePath != null)
         {
@@ -297,7 +299,10 @@ public class GTexture : INotifyPropertyChanged
 
     private void UpdateDisplayName()
     {
-        DisplayName = GetBuildName();
+        var generated = GetBuildName();
+        if (string.IsNullOrEmpty(DisplayName) || DisplayName == _generatedDisplayName)
+            DisplayName = generated;
+        _generatedDisplayName = generated;
     }
 
     private static async Task<GTextureDetails?> LoadTextureDetailsWithConcurrencyControl(string path)

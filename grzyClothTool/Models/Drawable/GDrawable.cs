@@ -146,6 +146,7 @@ public class GDrawable : INotifyPropertyChanged
 
             SetDrawableName();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ClassicTypeName));
         }
     }
 
@@ -182,6 +183,17 @@ public class GDrawable : INotifyPropertyChanged
 
     public bool IsProp { get; set; }
     public bool IsComponent => !IsProp;
+
+    [JsonIgnore]
+    public string ClassicTypeName => TypeName switch
+    {
+        "head" => "Head (head)", "berd" => "Masks (berd)", "hair" => "Hair (hair)",
+        "uppr" => "Torso (uppr)", "lowr" => "Legs (lowr)", "hand" => "Bags (hand)",
+        "feet" => "Shoes (feet)", "teef" => "Accessories (teef)", "accs" => "Undershirts (accs)",
+        "task" => "Armor (task)", "decl" => "Decals (decl)", "jbib" => "Tops (jbib)",
+        "p_head" => "Head props (p_head)", "p_eyes" => "Glasses (p_eyes)", "p_ears" => "Ear props (p_ears)",
+        "p_lwrist" => "Watches (p_lwrist)", "p_rwrist" => "Bracelets (p_rwrist)", _ => TypeName
+    };
 
     private int _number;
     public int Number
