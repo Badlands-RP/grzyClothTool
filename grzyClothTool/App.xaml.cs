@@ -1,4 +1,5 @@
 using grzyClothTool.Extensions;
+using grzyClothTool.Helpers;
 using grzyClothTool.Views;
 using Material.Icons;
 using System;
@@ -77,9 +78,7 @@ namespace grzyClothTool
             //LoadPlugins();
             //_ = RunPlugins();
 
-            //get value from settings properties
-            bool isDarkTheme = Settings.Default.IsDarkMode;
-            ChangeTheme(isDarkTheme);
+            ApplyThemePreference();
         }
 
         public App()
@@ -268,15 +267,38 @@ namespace grzyClothTool
             System.Windows.Threading.Dispatcher.Run();
         }
 
+        private static bool? _appliedDarkTheme;
+
+        public static AppAppearance Theme => ThemePreferences.Parse(Settings.Default.ThemeMode, Settings.Default.IsDarkMode);
+
+        public static void SetThemePreference(AppAppearance mode)
+        {
+            Settings.Default.ThemeMode = mode.ToString();
+            Settings.Default.Save();
+            ApplyThemePreference();
+        }
+
+        public static void ApplyThemePreference()
+        {
+            var mode = Theme;
+            ChangeTheme(ThemePreferences.IsDark(mode, mode == AppAppearance.System && ThemePreferences.WindowsUsesDarkApps()));
+        }
+
         public static void ChangeTheme(bool isDarkMode)
         {
-            Uri uri = isDarkMode ? new Uri("Themes/Dark.xaml", UriKind.Relative) : new Uri("Themes/Light.xaml", UriKind.Relative);
-            ResourceDictionary theme = new() { Source = uri };
-            ResourceDictionary shared = new() { Source = new Uri("Themes/Shared.xaml", UriKind.Relative) };
-
-            Current.Resources.MergedDictionaries.Clear();
-            Current.Resources.MergedDictionaries.Add(theme);
-            Current.Resources.MergedDictionaries.Add(shared);
+            if (Current == null || _appliedDarkTheme == isDarkMode) return;
+            var dictionaries = Current.Resources.MergedDictionaries;
+            var theme = new ResourceDictionary { Source = new Uri($"pack://application:,,,/grzyClothTool;component/Themes/{(isDarkMode ? "Dark" : "Light")}.xaml") };
+            if (_appliedDarkTheme.HasValue)
+            {
+                dictionaries[0] = theme;
+            }
+            else
+            {
+                dictionaries.Insert(0, theme);
+                dictionaries.Insert(1, new ResourceDictionary { Source = new Uri("pack://application:,,,/grzyClothTool;component/Themes/Shared.xaml") });
+            }
+            _appliedDarkTheme = isDarkMode;
 
             grzyClothTool.MainWindow.Instance?.UpdateAvalonDockTheme(isDarkMode);
         }

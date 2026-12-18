@@ -17,6 +17,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using System.Windows.Navigation;
 using AvalonDock.Themes;
 using static grzyClothTool.Enums;
@@ -113,6 +115,7 @@ namespace grzyClothTool
                 });
             }));
 
+            SourceInitialized += (_, _) => (PresentationSource.FromVisual(this) as HwndSource)?.AddHook(OnWindowMessage);
             this.Loaded += MainWindow_Loaded;
             this.KeyDown += MainWindow_KeyDown;
         }
@@ -130,8 +133,7 @@ namespace grzyClothTool
         {
             PreviewAnchorable.Hide();
             
-            bool isDarkMode = Properties.Settings.Default.IsDarkMode;
-            App.ChangeTheme(isDarkMode);
+            UpdateAvalonDockTheme(ThemePreferences.IsDark(App.Theme, ThemePreferences.WindowsUsesDarkApps()));
 
             CheckFirstRun();
 
@@ -145,6 +147,15 @@ namespace grzyClothTool
             {
                 await PreviewBlrpOutfitAsync(App.RequestedPreviewPaths, App.RequestedPreviewGender);
             }
+        }
+
+        private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WmSettingChange = 0x001A;
+            const int WmThemeChanged = 0x031A;
+            if ((message == WmSettingChange || message == WmThemeChanged) && App.Theme == AppAppearance.System)
+                Dispatcher.BeginInvoke(App.ApplyThemePreference, DispatcherPriority.Background);
+            return IntPtr.Zero;
         }
 
         private void StartBlrpPreviewPipe()

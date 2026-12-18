@@ -124,9 +124,67 @@ internal static class Program
         Console.WriteLine("Three actual YDD/YTD renderer handoffs verified: two successive replacements in component slot 11 and a prop in slot 0.");
     }
 
+    private static void CheckAppearance()
+    {
+        var application = new System.Windows.Application();
+        var test = new System.Windows.Window { ShowInTaskbar = false };
+        var extra = new System.Windows.ResourceDictionary { ["themeCheckUnrelatedResource"] = "kept" };
+        application.Resources.MergedDictionaries.Add(extra);
+        var settings = grzyClothTool.Properties.Settings.Default;
+        string previousMode = settings.ThemeMode;
+        bool previousLegacy = settings.IsDarkMode;
+        try
+        {
+            Check(ThemePreferences.Parse("", legacyDark: true) == AppAppearance.Dark
+                && ThemePreferences.Parse("", legacyDark: false) == AppAppearance.System, "Appearance migration corrupted legacy preference.");
+            Check(ThemePreferences.IsDark(AppAppearance.System, true) && !ThemePreferences.IsDark(AppAppearance.System, false)
+                && ThemePreferences.IsDark(AppAppearance.Dark, false) && !ThemePreferences.IsDark(AppAppearance.Light, true), "Windows appearance resolution failed.");
+
+            grzyClothTool.App.SetThemePreference(AppAppearance.System);
+            test.Content = new grzyClothTool.Views.SettingsWindow();
+            var panel = (grzyClothTool.Views.SettingsWindow)test.Content;
+            var system = (System.Windows.Controls.RadioButton)panel.FindName("SystemThemeOption");
+            var light = (System.Windows.Controls.RadioButton)panel.FindName("LightThemeOption");
+            var dark = (System.Windows.Controls.RadioButton)panel.FindName("DarkThemeOption");
+            Check(system.IsChecked == true, "Appearance setting was not reflected by the selector.");
+            light.IsChecked = true;
+            settings.Reload();
+            Check(settings.ThemeMode == "Light" && grzyClothTool.App.Theme == AppAppearance.Light
+                && system.IsChecked == false && application.Resources.MergedDictionaries[0].Source.ToString().EndsWith("/Light.xaml"), "Light option did not persist or apply.");
+            dark.IsChecked = true;
+            settings.Reload();
+            Check(settings.ThemeMode == "Dark" && grzyClothTool.App.Theme == AppAppearance.Dark
+                && light.IsChecked == false && application.Resources.MergedDictionaries[0].Source.ToString().EndsWith("/Dark.xaml"), "Dark option did not persist or apply.");
+            var reopened = new grzyClothTool.Views.SettingsWindow();
+            Check(((System.Windows.Controls.RadioButton)reopened.FindName("DarkThemeOption")).IsChecked == true, "Reopened settings did not select Dark.");
+            system.IsChecked = true;
+            settings.Reload();
+            string expected = ThemePreferences.WindowsUsesDarkApps() ? "/Dark.xaml" : "/Light.xaml";
+            Check(settings.ThemeMode == "System" && dark.IsChecked == false &&
+                application.Resources.MergedDictionaries[0].Source.ToString().EndsWith(expected), "System option did not follow the current Windows setting.");
+            Check(ReferenceEquals(application.Resources.MergedDictionaries.Last(), extra), "Theme update removed unrelated resources.");
+            test.Content = null;
+            Console.WriteLine("PASS: appearance controls apply and persist System, Light and Dark, respect Windows and reopen on the saved mode.");
+        }
+        finally
+        {
+            settings.ThemeMode = previousMode;
+            settings.IsDarkMode = previousLegacy;
+            settings.Save();
+            test.Close();
+            application.Shutdown();
+        }
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--appearance-check"))
+        {
+            try { CheckAppearance(); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode = 1; }
+            return;
+        }
         if (args.Length == 4 && args[0] == "--blrp-outfit-asset-check")
         {
             try { CheckBlrpAssets(args[1..]).GetAwaiter().GetResult(); }
