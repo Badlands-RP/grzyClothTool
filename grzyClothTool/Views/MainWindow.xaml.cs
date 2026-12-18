@@ -1,5 +1,6 @@
-﻿using grzyClothTool.Helpers;
+using grzyClothTool.Helpers;
 using grzyClothTool.Models;
+using grzyClothTool.Shared;
 using grzyClothTool.Views;
 using Material.Icons;
 using Microsoft.Win32;
@@ -16,6 +17,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using System.Windows.Navigation;
 using AvalonDock.Themes;
 using static grzyClothTool.Enums;
@@ -34,6 +37,8 @@ namespace grzyClothTool
         public static NavigationHelper NavigationHelper => _navigationHelper;
         private const string BlrpPreviewAddonName = "BLRP Outfit Preview";
         private readonly CancellationTokenSource _blrpPreviewPipeCancellation = new();
+        private readonly SemaphoreSlim _blrpPreviewGate = new(1, 1);
+        internal Addon BlrpExactOutfitAddon { get; private set; }
 
         private static AddonManager _addonManager;
         public static AddonManager AddonManager => _addonManager;
@@ -82,8 +87,11 @@ namespace grzyClothTool
             Dispatcher.BeginInvoke((Action)(async () =>
             {
 #if !DEBUG
-                App.splashScreen.AddMessage("Checking for updates...");
-                await UpdateHelper.CheckForUpdates();
+                if (App.RequestedExactOutfit == null && App.ExactOutfitStartupError == null)
+                {
+                    App.splashScreen.AddMessage("Checking for updates...");
+                    await UpdateHelper.CheckForUpdates();
+                }
 #endif
                 App.splashScreen.AddMessage("Starting app");
 
@@ -107,6 +115,7 @@ namespace grzyClothTool
                 });
             }));
 
+            SourceInitialized += (_, _) => (PresentationSource.FromVisual(this) as HwndSource)?.AddHook(OnWindowMessage);
             this.Loaded += MainWindow_Loaded;
             this.KeyDown += MainWindow_KeyDown;
         }
@@ -124,16 +133,29 @@ namespace grzyClothTool
         {
             PreviewAnchorable.Hide();
             
-            bool isDarkMode = Properties.Settings.Default.IsDarkMode;
-            App.ChangeTheme(isDarkMode);
+            UpdateAvalonDockTheme(ThemePreferences.IsDark(App.Theme, ThemePreferences.WindowsUsesDarkApps()));
 
             CheckFirstRun();
 
             StartBlrpPreviewPipe();
-            if (App.RequestedPreviewPaths.Count > 0)
+            StartBlrpExactPreviewPipe();
+            if (App.ExactOutfitStartupError != null)
+                LogHelper.Log($"Could not open BLRP outfit: {App.ExactOutfitStartupError}", LogType.Warning);
+            if (App.RequestedExactOutfit is { } exactOutfit)
+                await PreviewBlrpExactOutfitAsync(exactOutfit);
+            else if (App.RequestedPreviewPaths.Count > 0)
             {
                 await PreviewBlrpOutfitAsync(App.RequestedPreviewPaths, App.RequestedPreviewGender);
             }
+        }
+
+        private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WmSettingChange = 0x001A;
+            const int WmThemeChanged = 0x031A;
+            if ((message == WmSettingChange || message == WmThemeChanged) && App.Theme == AppAppearance.System)
+                Dispatcher.BeginInvoke(App.ApplyThemePreference, DispatcherPriority.Background);
+            return IntPtr.Zero;
         }
 
         private void StartBlrpPreviewPipe()
@@ -174,6 +196,61 @@ namespace grzyClothTool
                     }
                 }
             });
+        }
+
+        private void StartBlrpExactPreviewPipe()
+        {
+            _ = Task.Run(async () =>
+            {
+                var cancellation = _blrpPreviewPipeCancellation.Token;
+                while (!cancellation.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var pipe = new NamedPipeServerStream(BlrpOutfitRequest.PipeName(Environment.ProcessId),
+                            PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                        await pipe.WaitForConnectionAsync(cancellation);
+                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                        var request = await BlrpOutfitRequest.ReadPipeAsync(pipe, timeout.Token);
+                        Task previewTask = await Dispatcher.InvokeAsync(() => PreviewBlrpExactOutfitAsync(request));
+                        await previewTask;
+                    }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
+                    catch (Exception ex)
+                    {
+                        await Dispatcher.InvokeAsync(() =>
+                            LogHelper.Log($"BLRP exact outfit preview request failed: {ex.Message}", LogType.Warning));
+                    }
+                }
+            });
+        }
+
+        private async Task PreviewBlrpExactOutfitAsync(BlrpOutfitRequest request)
+        {
+            await _blrpPreviewGate.WaitAsync();
+            try
+            {
+                var sex = request.GenderName == "female" ? SexType.female : SexType.male;
+                var previewAddon = new Addon(BlrpPreviewAddonName);
+                foreach (var item in request.Items)
+                {
+                    var drawable = await FileHelper.CreateDrawableAsync(item.ModelPath, sex, item.IsProp, item.Slot,
+                        FileHelper.GetDrawableNumberFromFileName(item.ModelPath) ?? 0,
+                        exactTexturePaths: item.TexturePaths, directPreview: true);
+                    if (drawable.IsEncrypted || drawable.IsReserved)
+                        throw new InvalidDataException($"Cannot preview '{Path.GetFileName(item.ModelPath)}'.");
+                    drawable.DisplayName = Path.GetFileNameWithoutExtension(item.ModelPath);
+                    previewAddon.Drawables.Add(drawable);
+                    previewAddon.SelectedDrawables.Add(drawable);
+                }
+                ShowBlrpOutfit(previewAddon, sex, exact: true);
+            }
+            catch (Exception ex)
+            {
+                LogHelper.Log($"Could not open BLRP outfit: {ex.Message}", LogType.Warning);
+            }
+            finally { _blrpPreviewGate.Release(); }
         }
 
         private async Task PreviewBlrpOutfitAsync(IReadOnlyList<string> requestedPaths, string gender)
@@ -232,6 +309,12 @@ namespace grzyClothTool
                 return;
             }
 
+            ShowBlrpOutfit(previewAddon, sex, exact: false);
+        }
+
+        private void ShowBlrpOutfit(Addon previewAddon, SexType sex, bool exact)
+        {
+            BlrpExactOutfitAddon = exact ? previewAddon : null;
             var previousPreviewAddon = AddonManager.Addons.FirstOrDefault(addon => addon.Name == BlrpPreviewAddonName);
             if (previousPreviewAddon != null)
             {
@@ -633,11 +716,21 @@ namespace grzyClothTool
             OpenFileDialog openFileDialog = new()
             {
                 Title = "Import project",
-                Filter = "grzyClothTool project (*.gctproject)|*.gctproject"
+                Filter = "Clothing projects (*.gctproject;*.dctproj)|*.gctproject;*.dctproj|Durty Cloth project (*.dctproj)|*.dctproj|grzyClothTool project (*.gctproject)|*.gctproject"
             };
 
             if (openFileDialog.ShowDialog() == true)
             {
+                if (Path.GetExtension(openFileDialog.FileName).Equals(".dctproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { return await DurtyImportHelper.ImportAsync(openFileDialog.FileName); }
+                    catch (Exception ex)
+                    {
+                        LogHelper.Log($"Durty import failed: {ex.Message}", Views.LogType.Error);
+                        Controls.CustomMessageBox.Show(ex.Message, "Durty import failed", Controls.CustomMessageBox.CustomMessageBoxButtons.OKOnly, Controls.CustomMessageBox.CustomMessageBoxIcon.Error);
+                        return false;
+                    }
+                }
                 ProgressHelper.Start($"Started importing {openFileDialog.SafeFileName}");
 
                 try

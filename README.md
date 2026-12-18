@@ -1,5 +1,47 @@
 # grzyClothTool (WIP)
 
+## BLRP: Durty project import and Classic view
+
+Use **Project > Import Project** (or **Import project** on Home) and select a
+`.dctproj`. The importer creates a separate, self-contained grzy project in your
+Main Projects Folder. It leaves the source and any existing project intact.
+Keep the matching `clothproject_<name>/data` folder beside the project file, or
+select that data folder when prompted. Extract zipped project folders first.
+
+This first importer supports **DCT save version 5**, clothing components and head
+props. It preserves model/texture associations, display names, gender, skin type,
+first-person/physics files, heel height and custom hair-cut values. It normalizes
+slots to consecutive numbers while retaining source order for equal positions;
+game drawable IDs can change. Each conversion includes `durty-import-report.txt`
+and an untouched `durty-source.dctproj`.
+
+Other prop types, dummy assets, tattoos/facial overlays, and unknown save versions
+are rejected with an explanation. Missing assets block conversion. DCT build,
+shop, creator, validation and export settings are not applied; additional
+behaviour flags, audio presets, alternation models and texture timecycle settings
+are reported for manual review. This is a one-way conversion, not `.dctproj`
+editing or complete DCT feature parity. For unsupported projects, build a FiveM
+resource in DCT and use **Open Addon**.
+
+Toggle **View > Classic (Durty-style)** for compact single-line clothing rows,
+named component groups and a tighter editor with more space for textures. The
+setting persists and can be switched back without changing project data.
+
+PNG, JPG and DDS texture import already works through **Add textures > Image
+files**, texture replacement, or drag and drop. Clothing models still use YDD.
+
+Run the focused importer checks with .NET 9:
+
+```powershell
+dotnet run --project grzyClothTool.ImportChecks
+```
+
+For the supplied July fixture, pass the `.dctproj` path and extracted `data`
+folder as arguments. This also checks native save/reopen, renders both display
+modes, and builds a FiveM resource with all 25 models and 460 textures. An optional
+third argument writes a converted project to a new destination folder; it never
+overwrites an existing destination. Test outputs are printed in the console.
+
 **_Please be aware that this tool is still in a "WORK IN PROGRESS" state. It is likely that you will encounter bugs, missing features or functionality issues._**
 
 <p align="center">

@@ -96,6 +96,12 @@ public class PersistentSettingsHelper
 
     public string SettingsFilePath => _settingsFilePath;
 
+    public bool ClassicClothView
+    {
+        get => _settings.ClassicClothView;
+        set { _settings.ClassicClothView = value; SaveSettings(); }
+    }
+
     public List<RecentProject> RecentlyOpenedProjects
     {
         get => _settings.RecentlyOpenedProjects ?? new List<RecentProject>();
@@ -152,6 +158,7 @@ public class PersistentSettingsHelper
 
 public class PersistentSettings
 {
+    public bool ClassicClothView { get; set; }
     public bool IsFirstRun { get; set; } = true;
     public string MainProjectsFolder { get; set; } = string.Empty;
     public List<RecentProject> RecentlyOpenedProjects { get; set; } = [];

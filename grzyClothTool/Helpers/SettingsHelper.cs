@@ -7,6 +7,17 @@ namespace grzyClothTool.Helpers;
 
 public class SettingsHelper : INotifyPropertyChanged
 {
+    public bool ClassicClothView
+    {
+        get => PersistentSettingsHelper.Instance.ClassicClothView;
+        set
+        {
+            if (ClassicClothView == value) return;
+            PersistentSettingsHelper.Instance.ClassicClothView = value;
+            OnPropertyChanged(nameof(ClassicClothView));
+        }
+    }
+
     private static readonly Lazy<SettingsHelper> _instance = new(() => new SettingsHelper());
     public static SettingsHelper Instance => _instance.Value;
 

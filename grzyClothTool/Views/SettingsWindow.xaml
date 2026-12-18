@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="grzyClothTool.Views.SettingsWindow"
+<UserControl x:Class="grzyClothTool.Views.SettingsWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -46,54 +46,20 @@
                     </StackPanel>
                 </Button>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <!--<c:CustomButton Label="PATREON ACCOUNT" Padding="10" Width="200" CornerRadius="5" MyBtnClickEvent="PatreonAccount_Click" />-->
-
-                <ToggleButton Margin="5"  IsChecked="{Binding IsDarkMode, Mode=OneWay}" Click="ThemeModeChange_Click">
-                    <ToggleButton.Style>
-                        <Style TargetType="ToggleButton">
-                            <Setter Property="Width" Value="100"/>
-                            <Setter Property="Height" Value="25"/>
-                            <Setter Property="Background" Value="{DynamicResource Brush500}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Brush950}"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="{x:Type ToggleButton}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <!-- replaced LightbulbOn and LightbulbOff icons svg in CustomIconProvider -->
-                                            <icons:MaterialIcon Kind="LightbulbOn" Width="22" Margin="3"/>
-                                            <Border Width="50" Background="{TemplateBinding Background}" CornerRadius="15">
-                                                <Grid>
-                                                    <Ellipse x:Name="SwitchBall" Fill="{DynamicResource Brush50}" Width="11" Height="11" HorizontalAlignment="Left" Margin="5,0" VerticalAlignment="Center"/>
-                                                </Grid>
-                                            </Border>
-                                            <icons:MaterialIcon Kind="LightbulbOff" Width="20" Margin="3"/>
-                                        </StackPanel>
-
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsChecked" Value="True">
-                                                <Trigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <ThicknessAnimation Storyboard.TargetName="SwitchBall" Storyboard.TargetProperty="Margin" To="33,0,5,0" Duration="0:0:0.2"/>
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.EnterActions>
-                                                <Trigger.ExitActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <ThicknessAnimation Storyboard.TargetName="SwitchBall" Storyboard.TargetProperty="Margin" To="5,0,33,0" Duration="0:0:0.2"/>
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.ExitActions>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ToggleButton.Style>
-                </ToggleButton>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,12,0">
+                <TextBlock x:Name="ThemeLabel" VerticalAlignment="Center" Margin="0,0,10,0"
+                           Foreground="{DynamicResource Brush950}" Text="Appearance" />
+                <RadioButton x:Name="SystemThemeOption" GroupName="Appearance" Content="System"
+                             AutomationProperties.Name="System appearance" Tag="{x:Static helpers:AppAppearance.System}"
+                             VerticalAlignment="Center" Foreground="{DynamicResource Brush950}" Margin="0,0,12,0"
+                             ToolTip="Follow the Windows app colour setting" Checked="ThemeModeChanged" />
+                <RadioButton x:Name="LightThemeOption" GroupName="Appearance" Content="Light"
+                             AutomationProperties.Name="Light appearance" Tag="{x:Static helpers:AppAppearance.Light}"
+                             VerticalAlignment="Center" Foreground="{DynamicResource Brush950}" Margin="0,0,12,0"
+                             Checked="ThemeModeChanged" />
+                <RadioButton x:Name="DarkThemeOption" GroupName="Appearance" Content="Dark"
+                             AutomationProperties.Name="Dark appearance" Tag="{x:Static helpers:AppAppearance.Dark}"
+                             VerticalAlignment="Center" Foreground="{DynamicResource Brush950}" Checked="ThemeModeChanged" />
             </StackPanel>
         </Grid>
 

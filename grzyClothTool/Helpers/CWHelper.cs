@@ -1,4 +1,4 @@
-﻿using CodeWalker;
+using CodeWalker;
 using CodeWalker.GameFiles;
 using grzyClothTool.Controls;
 using grzyClothTool.Models.Drawable;
@@ -101,7 +101,9 @@ public static class CWHelper
         return ytd;
     }
 
-    public static YddFile CreateYddFile(GDrawable d)
+    public static YddFile CreateYddFile(GDrawable d) => CreateYddFile(d, false, out _);
+
+    public static YddFile CreateYddFile(GDrawable d, bool exact, out Drawable selectedDrawable)
     {
         try
         {
@@ -110,7 +112,8 @@ public static class CWHelper
             RpfFileEntry rpf = RpfFile.CreateResourceFileEntry(ref data, 0);
             var decompressedData = ResourceBuilder.Decompress(data);
             YddFile ydd = RpfFile.GetFile<YddFile>(rpf, decompressedData);
-            var drawable = ydd.Drawables.First();
+            var drawable = exact ? SelectExactDrawable(ydd, d.FullFilePath) : ydd.Drawables.First();
+            selectedDrawable = drawable;
             drawable.Name = Path.GetFileNameWithoutExtension(d.Name);
 
             drawable.IsHairScaleEnabled = d.EnableHairScale;
@@ -129,9 +132,31 @@ public static class CWHelper
         }
         catch (Exception ex)
         {
-            TelemetryHelper.CaptureExceptionWithAttachment(ex, d.FullFilePath);
+            // Exact previews read local workspace models; do not attach them to diagnostics.
+            if (!exact) TelemetryHelper.CaptureExceptionWithAttachment(ex, d.FullFilePath);
             throw;
         }
+    }
+
+    public static Drawable SelectExactDrawable(YddFile ydd, string modelPath)
+    {
+        var drawables = ydd.Drawables ?? [];
+        if (drawables.Length == 1) return drawables[0];
+
+        var qualified = Path.GetFileNameWithoutExtension(modelPath).ToLowerInvariant();
+        var stem = qualified[(qualified.LastIndexOf('^') + 1)..];
+        if (ydd.Dict != null)
+        {
+            if (ydd.Dict.TryGetValue(JenkHash.GenHash(qualified), out var match)) return match;
+            if (ydd.Dict.TryGetValue(JenkHash.GenHash(stem), out match)) return match;
+        }
+
+        var byName = drawables.Where(drawable =>
+            string.Equals(drawable.Name, qualified, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(drawable.Name, stem, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (byName.Length == 1) return byName[0];
+
+        throw new InvalidDataException($"Cannot identify the drawable inside '{Path.GetFileName(modelPath)}'.");
     }
 
     public static void SetPedModel(Enums.SexType sexType)
@@ -154,6 +179,8 @@ public static class CWHelper
         if (selectedDrawables.Count == 0) return;
 
         Dictionary<string, string> updateDict = [];
+        if (ReferenceEquals(MainWindow.Instance?.BlrpExactOutfitAddon, MainWindow.AddonManager.SelectedAddon))
+            updateDict.Add("BlrpExactOutfit", "");
         if (args is DrawableUpdatedArgs dargs)
         {
             updateDict[dargs.UpdatedName] = dargs.Value.ToString();

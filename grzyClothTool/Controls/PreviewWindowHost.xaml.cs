@@ -331,6 +331,14 @@ namespace grzyClothTool.Controls
 
             lock (_customPedsForm.Renderer.RenderSyncRoot)
             {
+                if (updateDict.ContainsKey("BlrpExactOutfit"))
+                {
+                    ApplyExactOutfit(selectedDrawables, selectedTexture, updateDict);
+                    return;
+                }
+
+                _customPedsForm.ExactOutfitActive = false;
+                _customPedsForm.ExactOutfitComponentMask = 0;
                 var selectedNames = selectedDrawables.Select(d => d.Name).ToHashSet();
                 var removedDrawables = _customPedsForm.LoadedDrawables.Keys.Where(name => !selectedNames.Contains(name)).ToList();
                 foreach (var removed in removedDrawables)
@@ -436,6 +444,47 @@ namespace grzyClothTool.Controls
 
                 _customPedsForm.Refresh();
             }
+        }
+
+        private void ApplyExactOutfit(List<GDrawable> drawables, GTexture selectedTexture, Dictionary<string, string> updates)
+        {
+            var prepared = new List<(GDrawable item, CodeWalker.GameFiles.Drawable model, CodeWalker.GameFiles.TextureDictionary texture)>();
+            foreach (var item in drawables)
+            {
+                try
+                {
+                    CWHelper.CreateYddFile(item, exact: true, out var model);
+                    var variant = selectedTexture != null && item.Textures.Contains(selectedTexture)
+                        ? selectedTexture : item.Textures.FirstOrDefault();
+                    var texture = variant == null ? null : CWHelper.CreateYtdFile(variant, variant.DisplayName)?.TextureDict;
+                    prepared.Add((item, model, texture));
+                }
+                catch (Exception ex)
+                {
+                    LogHelper.Log($"Could not render BLRP outfit item '{item.DisplayName}': {ex.Message}", Views.LogType.Warning);
+                    return;
+                }
+            }
+
+            if (prepared.Count == 0) return;
+            var expectedPed = drawables[0].Sex == Enums.SexType.female ? "mp_f_freemode_01" : "mp_m_freemode_01";
+            if (_customPedsForm.ActivePedModel != expectedPed)
+                _customPedsForm.LoadPed(expectedPed);
+
+            _customPedsForm.LoadedDrawables.Clear();
+            _customPedsForm.LoadedTextures.Clear();
+            _customPedsForm.ExactOutfitActive = true;
+            _customPedsForm.ExactOutfitComponentMask = 0;
+            updates.Remove("BlrpExactOutfit");
+            updates.Remove("GenderChanged");
+            foreach (var (item, model, texture) in prepared)
+            {
+                _customPedsForm.LoadedDrawables.Add(item.Name, model);
+                _customPedsForm.LoadedTextures.Add(model, texture);
+                if (!item.IsProp) _customPedsForm.ExactOutfitComponentMask |= 1 << item.TypeNumeric;
+                _customPedsForm.UpdateSelectedDrawable(model, texture, updates);
+            }
+            _customPedsForm.Refresh();
         }
 
         private void RemoveLoadedDrawable(string drawableName)

@@ -1,4 +1,4 @@
-﻿using CodeWalker.GameFiles;
+using CodeWalker.GameFiles;
 using CodeWalker.Properties;
 using CodeWalker.World;
 using SharpDX;
@@ -1851,7 +1851,9 @@ namespace CodeWalker.Rendering
             return retval;
         }
 
-        public void RenderPed(Ped ped)
+        public void RenderPed(Ped ped) => RenderPed(ped, 0);
+
+        public void RenderPed(Ped ped, int skippedComponents)
         {
 
             YftFile yft = ped.Yft;// GameFileCache.GetYft(SelectedModelHash);
@@ -1862,7 +1864,7 @@ namespace CodeWalker.Rendering
                 {
                     for (int i = 0; i < 12; i++)
                     {
-                        RenderPedComponent(ped, i);
+                        if ((skippedComponents & (1 << i)) == 0) RenderPedComponent(ped, i);
                     }
                 }
             }

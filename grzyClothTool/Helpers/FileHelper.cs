@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -270,7 +270,7 @@ public static class FileHelper
         }
     }
 
-    public static async Task<GDrawable> CreateDrawableAsync(string filePath, Enums.SexType sex, bool isProp, int typeNumber, int countOfType, bool useFolderCache = false)
+    public static async Task<GDrawable> CreateDrawableAsync(string filePath, Enums.SexType sex, bool isProp, int typeNumber, int countOfType, bool useFolderCache = false, IReadOnlyList<string> exactTexturePaths = null, bool directPreview = false)
     {
         var isReserved = await IsReservedDrawable(filePath);
         if (isReserved)
@@ -280,14 +280,14 @@ public static class FileHelper
 
         var name = EnumHelper.GetName(typeNumber, isProp);
 
-        var matchingTextures = FindMatchingTextures(filePath, name, isProp, useFolderCache);
+        var matchingTextures = exactTexturePaths ?? FindMatchingTextures(filePath, name, isProp, useFolderCache);
 
         var drawableGuid = Guid.NewGuid();
         var drawableRaceSuffix = Path.GetFileNameWithoutExtension(filePath)[^1..];
         var drawableHasSkin = drawableRaceSuffix == "r";
 
         string drawablePath;
-        bool isExternal = MainWindow.AddonManager.IsExternalProject;
+        bool isExternal = directPreview || MainWindow.AddonManager.IsExternalProject;
         if (isExternal)
         {
             drawablePath = filePath;

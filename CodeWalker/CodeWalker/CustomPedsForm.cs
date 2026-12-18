@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -68,6 +68,9 @@ namespace CodeWalker
 
         public string PedModel = "mp_f_freemode_01";
         Ped SelectedPed = new Ped();
+        public bool ExactOutfitActive { get; set; }
+        public int ExactOutfitComponentMask { get; set; }
+        public string ActivePedModel { get; private set; }
         public Dictionary<string, Drawable> SavedDrawables = new Dictionary<string, Drawable>();
         public Dictionary<string, Drawable> LoadedDrawables = new Dictionary<string, Drawable>();
         public Dictionary<Drawable, TextureDictionary> LoadedTextures = new Dictionary<Drawable, TextureDictionary>();
@@ -78,6 +81,9 @@ namespace CodeWalker
         Texture LiveTexture = new Texture();
 
         List<List<ComponentComboItem>> ComponentComboBoxes;
+        private NumericUpDown[] _baseComponentInputs;
+        private bool _loadingBaseComponents;
+        private static readonly string[] LegacyComponentSettings = { "HeadComp", "BerdComp", "HairComp", "UpprComp", "LowrComp", null, "FeetComp", null, null, null, null, null };
         private Dictionary<string, List<VertexTypePC>> floorVerticesDict = new Dictionary<string, List<VertexTypePC>>();
         private readonly Vector3[] floorVertices = new Vector3[]
         {
@@ -153,6 +159,7 @@ namespace CodeWalker
         {
 
             InitializeComponent();
+            InitializeBaseComponentInputs();
 
             ComponentComboBoxes = new List<List<ComponentComboItem>>
             {
@@ -305,7 +312,7 @@ namespace CodeWalker
 
                     Renderer.SelectedDrawable = null;
 
-                    Renderer.RenderPed(SelectedPed);
+                    Renderer.RenderPed(SelectedPed, ExactOutfitComponentMask);
 
                     Renderer.RenderQueued();
 
@@ -343,7 +350,7 @@ namespace CodeWalker
                 }
             }
 
-            if (SavedDrawables.Count > 0)
+            if (!ExactOutfitActive && SavedDrawables.Count > 0)
             {
                 var savedDrawables = SavedDrawables.Values.ToList();
                 foreach (var drawable in savedDrawables)
@@ -388,7 +395,7 @@ namespace CodeWalker
         private void RenderSelectedItem(Drawable d, TextureDictionary t)
         {
             // dirty hack to render drawable only when all other drawables are rendered, it fixes issue that props sometimes are not rendered attached to the head
-            if (Renderer.RenderedDrawablesDict.Count < 4) return;
+            if (!ExactOutfitActive && Renderer.RenderedDrawablesDict.Count < 4) return;
 
             var isProp = d.Name.StartsWith("p_");
             d.Owner = SelectedPed;
@@ -404,7 +411,7 @@ namespace CodeWalker
                 d.Skeleton = pedSkeleton.Clone();
             }
 
-            if(liveTexturePath != null)
+            if(!ExactOutfitActive && liveTexturePath != null)
             {
                 var files = Directory.GetFiles(liveTexturePath, "*.dds");
                 if(files.Length > 0)
@@ -425,6 +432,11 @@ namespace CodeWalker
                 return;
             }
 
+            if (ExactOutfitActive && (t?.Textures?.data_items == null || t.Textures.data_items.Length == 0))
+            {
+                Renderer.RenderDrawable(d, null, SelectedPed.RenderEntity, 0, null, null, SelectedPed.AnimClip, null, null, isProp, true);
+                return;
+            }
             if(t.Textures.data_items.Count() == 0)
             {
                 return;
@@ -985,7 +997,7 @@ namespace CodeWalker
                 AddDrawableTreeNode(drawable, $"Selected ({drawable.Name})", true);
             }
 
-            if (SavedDrawables.Count > 0)
+            if (!ExactOutfitActive && SavedDrawables.Count > 0)
             {
                 foreach (var drawable in SavedDrawables.Values)
                 {
@@ -1023,6 +1035,7 @@ namespace CodeWalker
             var pedchange = SelectedPed.NameHash != pedhash;
 
             SelectedPed.Init(pedname, GameFileCache);
+            ActivePedModel = pedname;
 
             LoadModel(SelectedPed.Yft, pedchange);
             if(EnableAnimationCheckBox.Checked)
@@ -1031,50 +1044,75 @@ namespace CodeWalker
             }
             
             var vi = SelectedPed.Ymt?.VariationInfo;
-            if (vi != null)
+            _loadingBaseComponents = true;
+            try
             {
                 for (int i = 0; i < 12; i++)
                 {
-                    PopulateCompCombo(ComponentComboBoxes.ElementAt(i), vi.GetComponentData(i));
+                    PopulateCompCombo(ComponentComboBoxes[i], vi?.GetComponentData(i));
+                    var input = _baseComponentInputs[i];
+                    input.Maximum = Math.Max(-1, ComponentComboBoxes[i].Count - 1);
+                    input.Enabled = ComponentComboBoxes[i].Count > 0;
+                    input.Value = Math.Max(-1, Math.Min((int)input.Maximum, GetBaseComponentDefault(i, PedNameComboBox.SelectedIndex)));
                 }
             }
-
-            head_updown.Maximum = ComponentComboBoxes[0].Count - 1;
-            berd_updown.Maximum = ComponentComboBoxes[1].Count - 1;
-            hair_updown.Maximum = ComponentComboBoxes[2].Count - 1;
-            uppr_updown.Maximum = ComponentComboBoxes[3].Count - 1;
-            lowr_updown.Maximum = ComponentComboBoxes[4].Count - 1;
-            feet_updown.Maximum = ComponentComboBoxes[6].Count - 1;
-
-            var index = PedNameComboBox.SelectedIndex;
-            head_updown.Value = GetCompSettingsValue("HeadComp", index);
-            berd_updown.Value = GetCompSettingsValue("BerdComp", index);
-            hair_updown.Value = GetCompSettingsValue("HairComp", index);
-            uppr_updown.Value = GetCompSettingsValue("UpprComp", index);
-            lowr_updown.Value = GetCompSettingsValue("LowrComp", index);
-            feet_updown.Value = GetCompSettingsValue("FeetComp", index);
-
-            SetComponentDrawable(0, (int)head_updown.Value);
-            SetComponentDrawable(1, (int)berd_updown.Value);
-            SetComponentDrawable(2, (int)hair_updown.Value);
-            SetComponentDrawable(3, (int)uppr_updown.Value);
-            SetComponentDrawable(4, (int)lowr_updown.Value);
-            SetComponentDrawable(6, (int)feet_updown.Value);
-
-
+            finally { _loadingBaseComponents = false; }
+            for (int i = 0; i < 12; i++) SetComponentDrawable(i, (int)_baseComponentInputs[i].Value, false);
             UpdateModelsUI();
         }
-       
+
+        private void InitializeBaseComponentInputs()
+        {
+            var panel = ToolsOptionsTabPage;
+            int originalSaveTop = Save_defaultComp.Top;
+            foreach (Control control in panel.Controls.Cast<Control>().ToArray())
+            {
+                if (control.Top < originalSaveTop) panel.Controls.Remove(control);
+                else control.Top += 6 * 28;
+            }
+            panel.AutoScroll = true;
+            _baseComponentInputs = new[] { head_updown, berd_updown, hair_updown, uppr_updown, lowr_updown,
+                new NumericUpDown(), feet_updown, new NumericUpDown(), new NumericUpDown(),
+                new NumericUpDown(), new NumericUpDown(), new NumericUpDown() };
+            string[] codes = { "HEAD", "BERD", "HAIR", "UPPR", "LOWR", "HAND", "FEET", "TEEF", "ACCS", "TASK", "DECL", "JBIB" };
+            string[] names = { "Head", "Mask", "Hair", "Torso / arms", "Legs", "Bags", "Shoes", "Accessories", "Undershirt", "Armor", "Decals", "Top" };
+            for (int i = 0; i < 12; i++)
+            {
+                var input = _baseComponentInputs[i];
+                input.ValueChanged -= OptionsComponent_UpDown_ValueChanged;
+                input.Name = "base_" + codes[i].ToLowerInvariant();
+                input.AccessibleName = "Base " + names[i];
+                input.Tag = i;
+                input.Minimum = -1;
+                input.Location = new System.Drawing.Point(63, 21 + i * 28);
+                input.Size = new System.Drawing.Size(52, 20);
+                input.TabIndex = i;
+                input.ValueChanged += OptionsComponent_UpDown_ValueChanged;
+                panel.Controls.Add(new Label { Text = codes[i], AutoSize = true, Location = new System.Drawing.Point(10, 24 + i * 28) });
+                panel.Controls.Add(input);
+                panel.Controls.Add(new Label { Text = names[i] + " (-1 = none)", AutoSize = true, Location = new System.Drawing.Point(120, 24 + i * 28) });
+            }
+        }
+
+        private int GetBaseComponentDefault(int component, int gender)
+        {
+            if (gender < 0 || gender > 1) return -1;
+            string[] genders = (Settings.Default.BaseComponents ?? "").Split(';');
+            if (gender < genders.Length)
+            {
+                string[] values = genders[gender].Split(',');
+                int saved;
+                if (values.Length == 12 && int.TryParse(values[component], out saved)) return saved;
+            }
+            return LegacyComponentSettings[component] == null ? -1 : GetCompSettingsValue(LegacyComponentSettings[component], gender);
+        }
+
         public int GetCompSettingsValue(string name, int index)
         {
-
-            string[] settings = (Settings.Default[name] as string).Split(';');
-            if (settings != null)
-            {
-                return Convert.ToInt32(settings[index]);
-            }
-                return 0;
-            }
+            string[] values = (Settings.Default[name] as string ?? "").Split(';');
+            int value;
+            return index >= 0 && index < values.Length && int.TryParse(values[index], out value) ? value : -1;
+        }
 
         public void UpdateSelectedDrawable(Drawable d, TextureDictionary t, Dictionary<string, string> updates)
         {
@@ -1178,6 +1216,7 @@ namespace CodeWalker
 
         private void PopulateCompCombo(List<ComponentComboItem> c, MCPVComponentData compData)
         {
+            c.Clear();
             if (compData?.DrawblData3 == null) return;
             foreach (var item in compData.DrawblData3)
             {
@@ -1185,13 +1224,17 @@ namespace CodeWalker
             }
         }
 
-        private void SetComponentDrawable(int compIndex, int itemIndex)
+        private void SetComponentDrawable(int compIndex, int itemIndex, bool updateUi = true)
         {
-            var s = ComponentComboBoxes[compIndex][itemIndex];
-
-            SelectedPed.SetComponentDrawable(compIndex, s.DrawableName, s.TextureName, GameFileCache);
-
-            UpdateModelsUI();
+            if (compIndex < 0 || compIndex >= ComponentComboBoxes.Count) return;
+            if (itemIndex < 0 || itemIndex >= ComponentComboBoxes[compIndex].Count)
+                SelectedPed.SetComponentDrawable(compIndex, null, null, GameFileCache);
+            else
+            {
+                var item = ComponentComboBoxes[compIndex][itemIndex];
+                SelectedPed.SetComponentDrawable(compIndex, item.DrawableName, item.TextureName, GameFileCache);
+            }
+            if (updateUi) UpdateModelsUI();
         }
 
         private void LoadClipDict(string name)
@@ -1741,6 +1784,7 @@ namespace CodeWalker
 
         private void OptionsComponent_UpDown_ValueChanged(object sender, EventArgs e)
         {
+            if (_loadingBaseComponents || ComponentComboBoxes == null) return;
             var compId = Convert.ToInt32(((NumericUpDown)sender).Tag);
             var value = Convert.ToInt32(((NumericUpDown)sender).Value);
 
@@ -1749,35 +1793,13 @@ namespace CodeWalker
 
         private void Save_defaultComp_Click(object sender, EventArgs e)
         {
-            //ugly as shit but yeah it works
-
-            int index = PedNameComboBox.SelectedIndex;
-
-            var head = Settings.Default.HeadComp.Split(';');
-            head[index] = head_updown.Value.ToString();
-            Settings.Default.HeadComp = string.Join(";", head);
-
-            var berd = Settings.Default.BerdComp.Split(';');
-            berd[index] = berd_updown.Value.ToString();
-            Settings.Default.BerdComp = string.Join(";", berd);
-
-            var hair = Settings.Default.HairComp.Split(';');
-            hair[index] = hair_updown.Value.ToString();
-            Settings.Default.HairComp = string.Join(";", hair);
-
-            var uppr = Settings.Default.UpprComp.Split(';');
-            uppr[index] = uppr_updown.Value.ToString();
-            Settings.Default.UpprComp = string.Join(";", uppr);
-
-            var lowr = Settings.Default.LowrComp.Split(';');
-            lowr[index] = lowr_updown.Value.ToString();
-            Settings.Default.LowrComp = string.Join(";", lowr);
-
-            var feet = Settings.Default.FeetComp.Split(';');
-            feet[index] = feet_updown.Value.ToString();
-            Settings.Default.FeetComp = string.Join(";", feet);
-
-
+            int gender = PedNameComboBox.SelectedIndex;
+            if (gender < 0 || gender > 1) return;
+            string[] saved = new string[2];
+            for (int g = 0; g < 2; g++)
+                saved[g] = string.Join(",", Enumerable.Range(0, 12).Select(i =>
+                    (g == gender ? (int)_baseComponentInputs[i].Value : GetBaseComponentDefault(i, g)).ToString(CultureInfo.InvariantCulture)));
+            Settings.Default.BaseComponents = string.Join(";", saved);
 
             Settings.Default.Save();
         }

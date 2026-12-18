@@ -88,7 +88,7 @@ namespace grzyClothTool.Controls
         private readonly Dictionary<string, bool> _groupExpandedStates = value;
         private bool _isBatchUpdating = false;
 
-        public bool IsPrimaryGroupingByTypeName => SettingsHelper.Instance.DrawableGroupingMode == GroupingMode.ByType;
+        public bool IsPrimaryGroupingByTypeName => SettingsHelper.Instance.ClassicClothView || SettingsHelper.Instance.DrawableGroupingMode == GroupingMode.ByType;
 
         public DrawableList()
         {
@@ -102,7 +102,7 @@ namespace grzyClothTool.Controls
 
         private void OnSettingsPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(SettingsHelper.DrawableGroupingMode))
+            if (e.PropertyName == nameof(SettingsHelper.DrawableGroupingMode) || e.PropertyName == nameof(SettingsHelper.ClassicClothView))
             {
                 OnPropertyChanged(nameof(IsPrimaryGroupingByTypeName));
                 SetupGrouping();
@@ -271,7 +271,7 @@ namespace grzyClothTool.Controls
 
             DrawablesView = CollectionViewSource.GetDefaultView(ItemsSource);
 
-            var mode = SettingsHelper.Instance.DrawableGroupingMode;
+            var mode = SettingsHelper.Instance.ClassicClothView ? GroupingMode.ByType : SettingsHelper.Instance.DrawableGroupingMode;
 
             using (DrawablesView.DeferRefresh())
             {
@@ -280,7 +280,7 @@ namespace grzyClothTool.Controls
                 switch (mode)
                 {
                     case GroupingMode.ByType:
-                        DrawablesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GDrawable.TypeName)));
+                        DrawablesView.GroupDescriptions.Add(new PropertyGroupDescription(SettingsHelper.Instance.ClassicClothView ? nameof(GDrawable.ClassicTypeName) : nameof(GDrawable.TypeName)));
                         break;
                     case GroupingMode.GroupDefined:
                         DrawablesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GDrawable.Group)));
@@ -304,7 +304,7 @@ namespace grzyClothTool.Controls
                     if (mode == GroupingMode.GroupDefined || mode == GroupingMode.Both)
                         liveView.LiveGroupingProperties.Add(nameof(GDrawable.Group));
                     if (mode == GroupingMode.ByType || mode == GroupingMode.Both)
-                        liveView.LiveGroupingProperties.Add(nameof(GDrawable.TypeName));
+                        liveView.LiveGroupingProperties.Add(SettingsHelper.Instance.ClassicClothView ? nameof(GDrawable.ClassicTypeName) : nameof(GDrawable.TypeName));
                     liveView.IsLiveGrouping = liveView.LiveGroupingProperties.Count > 0;
 
                     if (liveView.CanChangeLiveSorting)

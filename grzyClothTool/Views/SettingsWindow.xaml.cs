@@ -1,4 +1,4 @@
-﻿using grzyClothTool.Controls;
+using grzyClothTool.Controls;
 using grzyClothTool.Helpers;
 using Microsoft.Win32;
 using System;
@@ -7,7 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace grzyClothTool.Views
 {
@@ -18,7 +17,7 @@ namespace grzyClothTool.Views
     { 
         public static string GTAVPath => CWHelper.GTAVPath;
 
-        public static bool IsDarkMode => Properties.Settings.Default.IsDarkMode;
+        private bool _themeSelectorReady;
 
         public int[] TextureResolutionOptions { get; } = [128, 256, 512, 1024, 2048, 4096];
 
@@ -56,6 +55,14 @@ namespace grzyClothTool.Views
             _mainProjectsFolder = PersistentSettingsHelper.Instance.MainProjectsFolder;
             
             DataContext = this;
+            var selected = App.Theme switch
+            {
+                AppAppearance.Dark => DarkThemeOption,
+                AppAppearance.Light => LightThemeOption,
+                _ => SystemThemeOption
+            };
+            selected.IsChecked = true;
+            _themeSelectorReady = true;
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)
@@ -170,16 +177,10 @@ namespace grzyClothTool.Views
             accountsWindow.ShowDialog();
         }
 
-        public void ThemeModeChange_Click(object sender, RoutedEventArgs e)
+        private void ThemeModeChanged(object sender, RoutedEventArgs e)
         {
-            if (sender is ToggleButton toggleButton && toggleButton.IsChecked.HasValue)
-            {
-                var value = (bool)toggleButton.IsChecked;
-                App.ChangeTheme(value);
-
-                Properties.Settings.Default.IsDarkMode = value;
-                Properties.Settings.Default.Save();
-            }
+            if (_themeSelectorReady && sender is RadioButton { Tag: AppAppearance mode })
+                App.SetThemePreference(mode);
         }
 
     }
