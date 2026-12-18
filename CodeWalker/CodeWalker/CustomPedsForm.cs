@@ -68,6 +68,9 @@ namespace CodeWalker
 
         public string PedModel = "mp_f_freemode_01";
         Ped SelectedPed = new Ped();
+        public bool ExactOutfitActive { get; set; }
+        public int ExactOutfitComponentMask { get; set; }
+        public string ActivePedModel { get; private set; }
         public Dictionary<string, Drawable> SavedDrawables = new Dictionary<string, Drawable>();
         public Dictionary<string, Drawable> LoadedDrawables = new Dictionary<string, Drawable>();
         public Dictionary<Drawable, TextureDictionary> LoadedTextures = new Dictionary<Drawable, TextureDictionary>();
@@ -309,7 +312,7 @@ namespace CodeWalker
 
                     Renderer.SelectedDrawable = null;
 
-                    Renderer.RenderPed(SelectedPed);
+                    Renderer.RenderPed(SelectedPed, ExactOutfitComponentMask);
 
                     Renderer.RenderQueued();
 
@@ -347,7 +350,7 @@ namespace CodeWalker
                 }
             }
 
-            if (SavedDrawables.Count > 0)
+            if (!ExactOutfitActive && SavedDrawables.Count > 0)
             {
                 var savedDrawables = SavedDrawables.Values.ToList();
                 foreach (var drawable in savedDrawables)
@@ -392,7 +395,7 @@ namespace CodeWalker
         private void RenderSelectedItem(Drawable d, TextureDictionary t)
         {
             // dirty hack to render drawable only when all other drawables are rendered, it fixes issue that props sometimes are not rendered attached to the head
-            if (Renderer.RenderedDrawablesDict.Count < 4) return;
+            if (!ExactOutfitActive && Renderer.RenderedDrawablesDict.Count < 4) return;
 
             var isProp = d.Name.StartsWith("p_");
             d.Owner = SelectedPed;
@@ -408,7 +411,7 @@ namespace CodeWalker
                 d.Skeleton = pedSkeleton.Clone();
             }
 
-            if(liveTexturePath != null)
+            if(!ExactOutfitActive && liveTexturePath != null)
             {
                 var files = Directory.GetFiles(liveTexturePath, "*.dds");
                 if(files.Length > 0)
@@ -429,6 +432,11 @@ namespace CodeWalker
                 return;
             }
 
+            if (ExactOutfitActive && (t?.Textures?.data_items == null || t.Textures.data_items.Length == 0))
+            {
+                Renderer.RenderDrawable(d, null, SelectedPed.RenderEntity, 0, null, null, SelectedPed.AnimClip, null, null, isProp, true);
+                return;
+            }
             if(t.Textures.data_items.Count() == 0)
             {
                 return;
@@ -989,7 +997,7 @@ namespace CodeWalker
                 AddDrawableTreeNode(drawable, $"Selected ({drawable.Name})", true);
             }
 
-            if (SavedDrawables.Count > 0)
+            if (!ExactOutfitActive && SavedDrawables.Count > 0)
             {
                 foreach (var drawable in SavedDrawables.Values)
                 {
@@ -1027,6 +1035,7 @@ namespace CodeWalker
             var pedchange = SelectedPed.NameHash != pedhash;
 
             SelectedPed.Init(pedname, GameFileCache);
+            ActivePedModel = pedname;
 
             LoadModel(SelectedPed.Yft, pedchange);
             if(EnableAnimationCheckBox.Checked)

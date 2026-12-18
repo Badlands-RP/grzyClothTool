@@ -1,4 +1,4 @@
-﻿using grzyClothTool.Extensions;
+using grzyClothTool.Extensions;
 using grzyClothTool.Views;
 using Material.Icons;
 using System;
@@ -39,6 +39,8 @@ namespace grzyClothTool
         public static IPatreonPlugin patreonAuthPlugin = null;
         public static IReadOnlyList<string> RequestedPreviewPaths { get; private set; } = [];
         public static string RequestedPreviewGender { get; private set; } = "male";
+        public static BlrpOutfitRequest RequestedExactOutfit { get; private set; }
+        public static string ExactOutfitStartupError { get; private set; }
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -48,6 +50,11 @@ namespace grzyClothTool
                 if (e.Args[i].Equals("--preview", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
                 {
                     previewPaths.Add(e.Args[++i]);
+                }
+                else if (e.Args[i].Equals("--blrp-outfit-file", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+                {
+                    try { RequestedExactOutfit = BlrpOutfitRequest.ReadStartupFile(e.Args[++i]); }
+                    catch (Exception ex) { ExactOutfitStartupError = ex.Message; }
                 }
                 else if (e.Args[i].Equals("--gender", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
                 {
